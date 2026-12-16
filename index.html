@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jadwal Shift Saya</title>
+  <meta name="theme-color" content="#0f172a" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: rgba(30, 41, 59, 0.85);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body {
+      margin: 0; padding: 20px; min-height: 100vh;
+      background: radial-gradient(circle at top, #1e293b, #0f172a);
+      color: var(--text); display: flex; flex-direction: column; align-items: center;
+    }
+    .popup-card {
+      width: 100%; max-width: 380px;
+      background: var(--card); backdrop-filter: blur(12px);
+      border-radius: 24px; padding: 24px; text-align: center;
+      border: 1px solid rgba(255,255,255,0.1);
+      box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+      margin-bottom: 20px;
+    }
+    .date-label { font-size: 0.9rem; color: var(--muted); margin-bottom: 8px; }
+    .shift-badge {
+      display: inline-block; padding: 14px 32px; border-radius: 16px;
+      font-size: 2rem; font-weight: 800; letter-spacing: 1px;
+      text-transform: uppercase; margin: 12px 0;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.25);
+    }
+    .pagi { background: linear-gradient(135deg, #4ade80, #16a34a); color: #052e16; }
+    .siang { background: linear-gradient(135deg, #fb7185, #e11d48); color: #fff; }
+    .malam { background: linear-gradient(135deg, #818cf8, #4f46e5); color: #fff; }
+    .weekend { background: linear-gradient(135deg, #94a3b8, #475569); color: #fff; }
+    .next-info {
+      margin-top: 16px; padding-top: 14px;
+      border-top: 1px solid rgba(255,255,255,0.1);
+      font-size: 0.95rem; color: var(--muted);
+    }
+    .next-info strong { color: var(--text); }
+    .mini-grid {
+      width: 100%; max-width: 380px;
+      display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px;
+    }
+    .day-cell {
+      background: rgba(255,255,255,0.05); border-radius: 10px;
+      padding: 8px 2px; text-align: center; font-size: 0.7rem;
+    }
+    .day-cell .num { font-weight: 700; font-size: 0.85rem; margin-bottom: 4px; }
+    .day-cell.today { outline: 2px solid #38bdf8; background: rgba(56,189,248,0.15); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; margin: 0 auto; }
+  </style>
+</head>
+<body>
+
+  <div class="popup-card">
+    <div class="date-label" id="todayDate">-</div>
+    <div style="font-size: 0.85rem; color: #cbd5e1;">SHIFT HARI INI</div>
+    <div class="shift-badge" id="todayShift">-</div>
+    <div class="next-info">
+      Besok: <strong id="tomorrowShift">-</strong>
+    </div>
+  </div>
+
+  <div style="width:100%; max-width:380px; margin-bottom:8px; font-size:0.85rem; color:#94a3b8;">
+    Jadwal 7 Hari ke Depan
+  </div>
+  <div class="mini-grid" id="weekGrid"></div>
+
+  <script>
+    // Data jadwal akurat dari kalender (format YYYY-MM-DD)
+    const customSchedule = {
+      "2026-11-29": "pagi", "2026-11-30": "pagi",
+      "2026-12-01": "siang", "2026-12-02": "siang",
+      "2026-12-03": "malam", "2026-12-04": "malam",
+      "2026-12-05": "weekend", "2026-12-06": "weekend", "2026-12-07": "weekend",
+      "2026-12-08": "pagi", "2026-12-09": "pagi",
+      "2026-12-10": "siang", "2026-12-11": "siang",
+      "2026-12-12": "malam", "2026-12-13": "malam", "2026-12-14": "malam",
+      "2026-12-15": "weekend", "2026-12-16": "weekend",
+      "2026-12-17": "pagi", "2026-12-18": "pagi",
+      "2026-12-19": "siang", "2026-12-20": "siang", "2026-12-21": "siang",
+      "2026-12-22": "malam", "2026-12-23": "malam",
+      "2026-12-24": "weekend", "2026-12-25": "weekend",
+      "2026-12-26": "pagi", "2026-12-27": "pagi", "2026-12-28": "pagi",
+      "2026-12-29": "siang", "2026-12-30": "siang",
+      "2026-12-31": "malam", "2027-01-01": "malam",
+      "2027-01-02": "weekend", "2027-01-03": "weekend", "2027-01-04": "weekend",
+      "2027-01-05": "pagi", "2027-01-06": "pagi",
+      "2027-01-07": "siang", "2027-01-08": "siang", "2027-01-09": "malam"
+    };
+
+    const labels = {
+      pagi: "PAGI", siang: "SIANG", malam: "MALAM", weekend: "LIBUR"
+    };
+    const dotColors = {
+      pagi: "#4ade80", siang: "#fb7185", malam: "#818cf8", weekend: "#94a3b8"
+    };
+
+    function formatKey(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getShift(date) {
+      return customSchedule[formatKey(date)] || "weekend";
+    }
+
+    const now = new Date();
+    const tomorrow = new Date(now);
+    tomorrow.setDate(now.getDate() + 1);
+
+    const options = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+    document.getElementById('todayDate').textContent = now.toLocaleDateString('id-ID', options);
+
+    const sToday = getShift(now);
+    const badge = document.getElementById('todayShift');
+    badge.textContent = labels[sToday];
+    badge.className = `shift-badge ${sToday}`;
+
+    const sTom = getShift(tomorrow);
+    document.getElementById('tomorrowShift').textContent = labels[sTom];
+
+    const weekGrid = document.getElementById('weekGrid');
+    const dayNames = ["Min","Sen","Sel","Rab","Kam","Jum","Sab"];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(now);
+      d.setDate(now.getDate() + i);
+      const s = getShift(d);
+      const cell = document.createElement('div');
+      cell.className = `day-cell ${i === 0 ? 'today' : ''}`;
+      cell.innerHTML = `
+        <div style="color:#94a3b8">${dayNames[d.getDay()]}</div>
+        <div class="num">${d.getDate()}</div>
+        <div class="dot" style="background:${dotColors[s]}"></div>
+      `;
+      weekGrid.appendChild(cell);
+    }
+  </script>
+</body>
+</html>

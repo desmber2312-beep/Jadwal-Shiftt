@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Jadwal Shift Saya</title>
+  <title>Jadwal Shift Otomatis</title>
   <meta name="theme-color" content="#0f172a" />
   <style>
     :root {
@@ -26,17 +26,19 @@
       box-shadow: 0 20px 40px rgba(0,0,0,0.4);
       margin-bottom: 20px;
     }
-    .date-label { font-size: 0.9rem; color: var(--muted); margin-bottom: 8px; }
+    .date-label { font-size: 0.9rem; color: var(--muted); margin-bottom: 4px; }
+    .clock-label { font-size: 1.1rem; font-weight: 600; color: #38bdf8; margin-bottom: 12px; }
     .shift-badge {
       display: inline-block; padding: 14px 32px; border-radius: 16px;
       font-size: 2rem; font-weight: 800; letter-spacing: 1px;
-      text-transform: uppercase; margin: 12px 0;
+      text-transform: uppercase; margin: 10px 0;
       box-shadow: 0 8px 20px rgba(0,0,0,0.25);
     }
     .pagi { background: linear-gradient(135deg, #4ade80, #16a34a); color: #052e16; }
     .siang { background: linear-gradient(135deg, #fb7185, #e11d48); color: #fff; }
     .malam { background: linear-gradient(135deg, #818cf8, #4f46e5); color: #fff; }
     .weekend { background: linear-gradient(135deg, #94a3b8, #475569); color: #fff; }
+    .time-range { font-size: 0.85rem; color: #cbd5e1; margin-top: 4px; }
     .next-info {
       margin-top: 16px; padding-top: 14px;
       border-top: 1px solid rgba(255,255,255,0.1);
@@ -60,8 +62,10 @@
 
   <div class="popup-card">
     <div class="date-label" id="todayDate">-</div>
-    <div style="font-size: 0.85rem; color: #cbd5e1;">SHIFT HARI INI</div>
+    <div class="clock-label" id="liveClock">00:00:00</div>
+    <div style="font-size: 0.8rem; color: #cbd5e1;">SHIFT HARI INI</div>
     <div class="shift-badge" id="todayShift">-</div>
+    <div class="time-range" id="shiftHours">-</div>
     <div class="next-info">
       Besok: <strong id="tomorrowShift">-</strong>
     </div>
@@ -73,76 +77,78 @@
   <div class="mini-grid" id="weekGrid"></div>
 
   <script>
-    // Data jadwal akurat dari kalender (format YYYY-MM-DD)
-    const customSchedule = {
-      "2026-11-29": "pagi", "2026-11-30": "pagi",
-      "2026-12-01": "siang", "2026-12-02": "siang",
-      "2026-12-03": "malam", "2026-12-04": "malam",
-      "2026-12-05": "weekend", "2026-12-06": "weekend", "2026-12-07": "weekend",
-      "2026-12-08": "pagi", "2026-12-09": "pagi",
-      "2026-12-10": "siang", "2026-12-11": "siang",
-      "2026-12-12": "malam", "2026-12-13": "malam", "2026-12-14": "malam",
-      "2026-12-15": "weekend", "2026-12-16": "weekend",
-      "2026-12-17": "pagi", "2026-12-18": "pagi",
-      "2026-12-19": "siang", "2026-12-20": "siang", "2026-12-21": "siang",
-      "2026-12-22": "malam", "2026-12-23": "malam",
-      "2026-12-24": "weekend", "2026-12-25": "weekend",
-      "2026-12-26": "pagi", "2026-12-27": "pagi", "2026-12-28": "pagi",
-      "2026-12-29": "siang", "2026-12-30": "siang",
-      "2026-12-31": "malam", "2027-01-01": "malam",
-      "2027-01-02": "weekend", "2027-01-03": "weekend", "2027-01-04": "weekend",
-      "2027-01-05": "pagi", "2027-01-06": "pagi",
-      "2027-01-07": "siang", "2027-01-08": "siang", "2027-01-09": "malam"
-    };
+    // Titik awal siklus: 29 November 2026 (Pagi hari ke-1)
+    const cycleStart = new Date(2026, 10, 29); // Bulan di JS mulai dari 0 (10 = November)
+
+    // Pola 36 hari berulang otomatis selamanya
+    const cyclePattern = [
+      "pagi","pagi", "siang","siang", "malam","malam", "weekend","weekend","weekend", // 9 hari
+      "pagi","pagi", "siang","siang", "malam","malam","malam", "weekend","weekend",   // 9 hari
+      "pagi","pagi", "siang","siang","siang", "malam","malam", "weekend","weekend",   // 9 hari
+      "pagi","pagi","pagi", "siang","siang", "malam","malam", "weekend","weekend"     // 9 hari
+    ];
 
     const labels = {
       pagi: "PAGI", siang: "SIANG", malam: "MALAM", weekend: "LIBUR"
+    };
+    const shiftTimeInfo = {
+      pagi: "Jam Kerja: 07:00 – 15:00",
+      siang: "Jam Kerja: 15:00 – 23:00",
+      malam: "Jam Kerja: 23:00 – 07:00",
+      weekend: "Istirahat / Libur Shift"
     };
     const dotColors = {
       pagi: "#4ade80", siang: "#fb7185", malam: "#818cf8", weekend: "#94a3b8"
     };
 
-    function formatKey(date) {
-      const y = date.getFullYear();
-      const m = String(date.getMonth() + 1).padStart(2, '0');
-      const d = String(date.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
+    function getShiftByDate(targetDate) {
+      const d1 = new Date(cycleStart.getFullYear(), cycleStart.getMonth(), cycleStart.getDate());
+      const d2 = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+      const diffDays = Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
+      const len = cyclePattern.length;
+      const index = ((diffDays % len) + len) % len;
+      return cyclePattern[index];
     }
 
-    function getShift(date) {
-      return customSchedule[formatKey(date)] || "weekend";
+    function updateUI() {
+      const now = new Date();
+      const tomorrow = new Date(now);
+      tomorrow.setDate(now.getDate() + 1);
+
+      const options = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+      document.getElementById('todayDate').textContent = now.toLocaleDateString('id-ID', options);
+      document.getElementById('liveClock').textContent = now.toLocaleTimeString('id-ID');
+
+      const sToday = getShiftByDate(now);
+      const badge = document.getElementById('todayShift');
+      badge.textContent = labels[sToday];
+      badge.className = `shift-badge ${sToday}`;
+      document.getElementById('shiftHours').textContent = shiftTimeInfo[sToday];
+
+      const sTom = getShiftByDate(tomorrow);
+      document.getElementById('tomorrowShift').textContent = labels[sTom];
+
+      const weekGrid = document.getElementById('weekGrid');
+      weekGrid.innerHTML = "";
+      const dayNames = ["Min","Sen","Sel","Rab","Kam","Jum","Sab"];
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(now);
+        d.setDate(now.getDate() + i);
+        const s = getShiftByDate(d);
+        const cell = document.createElement('div');
+        cell.className = `day-cell ${i === 0 ? 'today' : ''}`;
+        cell.innerHTML = `
+          <div style="color:#94a3b8">${dayNames[d.getDay()]}</div>
+          <div class="num">${d.getDate()}</div>
+          <div class="dot" style="background:${dotColors[s]}"></div>
+        `;
+        weekGrid.appendChild(cell);
+      }
     }
 
-    const now = new Date();
-    const tomorrow = new Date(now);
-    tomorrow.setDate(now.getDate() + 1);
-
-    const options = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
-    document.getElementById('todayDate').textContent = now.toLocaleDateString('id-ID', options);
-
-    const sToday = getShift(now);
-    const badge = document.getElementById('todayShift');
-    badge.textContent = labels[sToday];
-    badge.className = `shift-badge ${sToday}`;
-
-    const sTom = getShift(tomorrow);
-    document.getElementById('tomorrowShift').textContent = labels[sTom];
-
-    const weekGrid = document.getElementById('weekGrid');
-    const dayNames = ["Min","Sen","Sel","Rab","Kam","Jum","Sab"];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(now);
-      d.setDate(now.getDate() + i);
-      const s = getShift(d);
-      const cell = document.createElement('div');
-      cell.className = `day-cell ${i === 0 ? 'today' : ''}`;
-      cell.innerHTML = `
-        <div style="color:#94a3b8">${dayNames[d.getDay()]}</div>
-        <div class="num">${d.getDate()}</div>
-        <div class="dot" style="background:${dotColors[s]}"></div>
-      `;
-      weekGrid.appendChild(cell);
-    }
+    // Update otomatis setiap detik agar jam & pergantian hari real-time
+    updateUI();
+    setInterval(updateUI, 1000);
   </script>
 </body>
 </html>

@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Jadwal Shift Otomatis</title>
   <meta name="theme-color" content="#0f172a" />
+  <head>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0f172a">
+</head>
+
   <style>
     :root {
       --bg: #0f172a;
@@ -150,5 +155,15 @@
     updateUI();
     setInterval(updateUI, 1000);
   </script>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js');
+      });
+    }
+  </script>
+</body>
+
 </body>
 </html>
